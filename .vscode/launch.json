@@ -1,0 +1,32 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug sesc fmm",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "/home/cs6290/sesc/build/SMP_BOOKSIM/sesc.opt",
+            "args": [
+                "-f", "Share",
+                "-c", "/home/cs6290/sesc/confs/cmp4-noc.conf",
+                "-i", "/home/cs6290/sesc/apps/Splash2/fmm/Input/input.256",
+                "-o", "${workspaceFolder}/fmm.out",
+                "-e", "${workspaceFolder}/fmm.err",
+                "fmm.mipseb",
+                "-p", "4"
+            ],
+            "stopAtEntry": true,  // Pause at program start
+            "cwd": "${workspaceFolder}",
+            "environment": [],
+            "externalConsole": false,
+            "MIMode": "gdb",
+            "setupCommands": [
+                {
+                    "description": "Enable pretty-printing for gdb",
+                    "text": "-enable-pretty-printing",
+                    "ignoreFailures": true
+                }
+            ]
+        }
+    ]
+}

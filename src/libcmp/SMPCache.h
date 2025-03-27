@@ -80,6 +80,16 @@ protected:
     typedef HASH_MAP<PAddr, Entry> PendInvTable;
 
     PendInvTable pendInvTable; // pending invalidate table
+    std::unordered_set<PAddr> compulsoryTracker;
+    std::unordered_set<PAddr> coherenceTracker;
+
+    GStatsCntr readCompMiss;
+    GStatsCntr readReplMiss;
+    GStatsCntr readCoheMiss; 
+
+    GStatsCntr writeCompMiss;
+    GStatsCntr writeReplMiss;
+    GStatsCntr writeCoheMiss; 
 
     // BEGIN statistics
     GStatsCntr readHit;

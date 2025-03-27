@@ -379,9 +379,10 @@ public:
 template<class Addr_t=uint32_t>
 class StateGeneric {
 private:
-    Addr_t tag;
+
 
 public:
+    Addr_t tag;
     virtual ~StateGeneric() {
         tag = 0;
     }

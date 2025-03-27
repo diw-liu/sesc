@@ -52,6 +52,8 @@ protected:
     uint32_t state;
     // JJO
     bool TS;
+    PAddr previousTag;
+
 public:
     SMPCacheState()
         : StateGeneric<>() {
@@ -104,6 +106,23 @@ public:
 
     bool canBeWritten() const {
         return (state & SMP_WRITEABLE_BIT);
+    }
+
+    void clearTag() {
+        previousTag = tag;
+        tag = 0;
+    }
+
+    void setTag(uint32_t a) {
+        I(a);
+        previousTag = tag;
+        tag = a;
+        // printf("[%lld] Setting tag 0x%x with old tag 0x%x (state=0x%x)\n", 
+        //     globalClock, tag, previousTag, state);
+    }
+
+    PAddr getPreviousTag() {
+        return previousTag;
     }
 };
 

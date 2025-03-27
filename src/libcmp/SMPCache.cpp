@@ -95,7 +95,16 @@ SMPCache::SMPCache(SMemorySystem *dms, const char *section, const char *name)
     , writeRetry("%s:writeRetry", name)
     , invalDirty("%s:invalDirty", name)
     , allocDirty("%s:allocDirty", name)
+    , readCompMiss("%s:readCompMiss", name)
+    , readReplMiss("%s:readReplMiss", name)
+    , readCoheMiss("%s:readCoheMiss", name) 
+    , writeCompMiss("%s:writeCompMiss", name)
+    , writeReplMiss("%s:writeReplMiss", name)
+    , writeCoheMiss("%s:writeCoheMiss", name) 
 {
+    compulsoryTracker.clear();
+    coherenceTracker.clear();
+
     MemObj *lowerLevel = NULL;
     //printf("%d\n", dms->getPID());
 
@@ -464,6 +473,20 @@ void SMPCache::doRead(MemRequest *mreq)
 
     GI(l, !l->isLocked());
 
+    PAddr tag = calcTag(addr);
+    bool is_coherence = coherenceTracker.count(tag);
+    if (is_coherence) {
+        readCoheMiss.inc();
+    } else {
+        bool is_compulsory = (compulsoryTracker.find(tag) == compulsoryTracker.end());
+        if(is_compulsory) {
+            compulsoryTracker.insert(tag);
+            readCompMiss.inc();
+        } else {
+            readReplMiss.inc();
+        }
+    }
+
     readMiss.inc();
 
 #if (defined TRACK_MPKI)
@@ -573,6 +596,20 @@ void SMPCache::doWrite(MemRequest *mreq)
     // doWrite in L2 is executed after line is invalidated
     if(!l && mreq->getMemOperation() == MemWrite) {
         mreq->mutateWriteToRead();
+    }
+
+    PAddr tag = calcTag(addr);
+    bool is_coherence = coherenceTracker.count(tag);
+    if (is_coherence) {
+        writeCoheMiss.inc();
+    } else {
+        bool is_compulsory = (compulsoryTracker.find(tag) == compulsoryTracker.end());
+        if(is_compulsory) {
+            compulsoryTracker.insert(tag);
+            writeCompMiss.inc();
+        } else {
+            writeReplMiss.inc();
+        }
     }
 
     writeMiss.inc();
@@ -708,6 +745,7 @@ void SMPCache::realInvalidate(PAddr addr, ushort size, bool writeBack)
                     doWriteBack(addr);
             }
             l->invalidate();
+            coherenceTracker.insert(l->getPreviousTag());
         }
         addr += cache->getLineSize();
         size -= cache->getLineSize();
@@ -1681,6 +1719,9 @@ SMPCache::Line *SMPCache::allocateLine(PAddr addr, CallbackBase *cb,
         if(canDestroyCB)
             cb->destroy();
         l->setTag(cache->calcTag(addr));
+        
+        coherenceTracker.erase(l->getPreviousTag());
+
         DEBUGPRINT("   [%s] allocated free line for %x at %lld \n",
                    getSymbolicName(), addr , globalClock);
         return l;
@@ -1713,6 +1754,7 @@ SMPCache::Line *SMPCache::allocateLine(PAddr addr, CallbackBase *cb,
             //data = true;
         }
 
+        coherenceTracker.erase(l->getPreviousTag());
 #if 0
         if(canDestroyCB)
             cb->destroy();
