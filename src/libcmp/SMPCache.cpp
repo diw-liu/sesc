@@ -103,7 +103,6 @@ SMPCache::SMPCache(SMemorySystem *dms, const char *section, const char *name)
     , writeCoheMiss("%s:writeCoheMiss", name) 
 {
     compulsoryTracker.clear();
-    coherenceTracker.clear();
 
     MemObj *lowerLevel = NULL;
     //printf("%d\n", dms->getPID());
@@ -473,14 +472,25 @@ void SMPCache::doRead(MemRequest *mreq)
 
     GI(l, !l->isLocked());
 
-    PAddr tag = calcTag(addr);
-    bool is_coherence = coherenceTracker.count(tag);
+    PAddr currentTag = calcTag(addr);
+
+    bool is_coherence = false;
+    uint32_t setIndex = cache->calcSet4Addr(addr);
+    uint32_t startIdx = setIndex * cache->getAssoc();
+    for(uint32_t i = 0; i < cache->getAssoc(); i++) {
+        CacheType::CacheLine *line = cache->getPLine(startIdx + i);
+        if (!line->isValid() && line->getPreviousTag() == currentTag) {
+            is_coherence = true;
+            break;
+        }
+    }
+
     if (is_coherence) {
         readCoheMiss.inc();
     } else {
-        bool is_compulsory = (compulsoryTracker.find(tag) == compulsoryTracker.end());
+        bool is_compulsory = (compulsoryTracker.find(currentTag) == compulsoryTracker.end());
         if(is_compulsory) {
-            compulsoryTracker.insert(tag);
+            compulsoryTracker.insert(currentTag);
             readCompMiss.inc();
         } else {
             readReplMiss.inc();
@@ -598,14 +608,33 @@ void SMPCache::doWrite(MemRequest *mreq)
         mreq->mutateWriteToRead();
     }
 
-    PAddr tag = calcTag(addr);
-    bool is_coherence = coherenceTracker.count(tag);
+    PAddr currentTag = calcTag(addr);
+
+    bool is_coherence = false;
+    if (l) {
+        // Check if line is in SHARED state: Valid (SMP_VALID_BIT) but not writable (no SMP_WRITEABLE_BIT)
+        bool isShared = (l->getState() & SMP_VALID_BIT) && !(l->getState() & SMP_WRITEABLE_BIT);
+        is_coherence = isShared;
+    } else {
+        // Check for coherence miss due to invalid line with previous tag match
+        uint32_t setIndex = cache->calcSet4Addr(addr);
+        uint32_t startIdx = setIndex * cache->getAssoc();
+        for(uint32_t i = 0; i < cache->getAssoc(); i++) {
+            CacheType::CacheLine *line = cache->getPLine(startIdx + i);
+            if (!line->isValid() && line->getPreviousTag() == currentTag) {
+                is_coherence = true;
+                break;
+            }
+        }
+    }
+
+
     if (is_coherence) {
         writeCoheMiss.inc();
     } else {
-        bool is_compulsory = (compulsoryTracker.find(tag) == compulsoryTracker.end());
+        bool is_compulsory = (compulsoryTracker.find(currentTag) == compulsoryTracker.end());
         if(is_compulsory) {
-            compulsoryTracker.insert(tag);
+            compulsoryTracker.insert(currentTag);
             writeCompMiss.inc();
         } else {
             writeReplMiss.inc();
@@ -745,7 +774,6 @@ void SMPCache::realInvalidate(PAddr addr, ushort size, bool writeBack)
                     doWriteBack(addr);
             }
             l->invalidate();
-            coherenceTracker.insert(l->getPreviousTag());
         }
         addr += cache->getLineSize();
         size -= cache->getLineSize();
@@ -1719,9 +1747,6 @@ SMPCache::Line *SMPCache::allocateLine(PAddr addr, CallbackBase *cb,
         if(canDestroyCB)
             cb->destroy();
         l->setTag(cache->calcTag(addr));
-        
-        coherenceTracker.erase(l->getPreviousTag());
-
         DEBUGPRINT("   [%s] allocated free line for %x at %lld \n",
                    getSymbolicName(), addr , globalClock);
         return l;
@@ -1753,8 +1778,6 @@ SMPCache::Line *SMPCache::allocateLine(PAddr addr, CallbackBase *cb,
             wb = true;
             //data = true;
         }
-
-        coherenceTracker.erase(l->getPreviousTag());
 #if 0
         if(canDestroyCB)
             cb->destroy();
