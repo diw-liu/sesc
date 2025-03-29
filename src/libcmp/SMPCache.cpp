@@ -612,11 +612,9 @@ void SMPCache::doWrite(MemRequest *mreq)
 
     bool is_coherence = false;
     if (l) {
-        // Check if line is in SHARED state: Valid (SMP_VALID_BIT) but not writable (no SMP_WRITEABLE_BIT)
         bool isShared = (l->getState() & SMP_VALID_BIT) && !(l->getState() & SMP_WRITEABLE_BIT);
         is_coherence = isShared;
     } else {
-        // Check for coherence miss due to invalid line with previous tag match
         uint32_t setIndex = cache->calcSet4Addr(addr);
         uint32_t startIdx = setIndex * cache->getAssoc();
         for(uint32_t i = 0; i < cache->getAssoc(); i++) {
