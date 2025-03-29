@@ -71,6 +71,7 @@ public:
         // cannot invalidate if line is in transient state,
         // except when this is the end of an invalidate chain
         GI(isLocked(), (state & SMP_TRANS_BIT) && (state & SMP_INV_BIT));
+        previousTag = getTag();
         clearTag();
         state = SMP_INVALID;
         TS = false;
@@ -106,19 +107,6 @@ public:
 
     bool canBeWritten() const {
         return (state & SMP_WRITEABLE_BIT);
-    }
-
-    void clearTag() {
-        previousTag = tag;
-        tag = 0;
-    }
-
-    void setTag(uint32_t a) {
-        I(a);
-        previousTag = tag;
-        tag = a;
-        // printf("[%lld] Setting tag 0x%x with old tag 0x%x (state=0x%x)\n", 
-        //     globalClock, tag, previousTag, state);
     }
 
     PAddr getPreviousTag() {

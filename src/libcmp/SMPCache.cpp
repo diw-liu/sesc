@@ -612,8 +612,7 @@ void SMPCache::doWrite(MemRequest *mreq)
 
     bool is_coherence = false;
     if (l) {
-        bool isShared = (l->getState() & SMP_VALID_BIT) && !(l->getState() & SMP_WRITEABLE_BIT);
-        is_coherence = isShared;
+        is_coherence = (l->getState() & SMP_VALID_BIT) && !(l->getState() & SMP_WRITEABLE_BIT);
     } else {
         uint32_t setIndex = cache->calcSet4Addr(addr);
         uint32_t startIdx = setIndex * cache->getAssoc();
@@ -625,7 +624,6 @@ void SMPCache::doWrite(MemRequest *mreq)
             }
         }
     }
-
 
     if (is_coherence) {
         writeCoheMiss.inc();
